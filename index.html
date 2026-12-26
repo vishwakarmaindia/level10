@@ -471,11 +471,152 @@ function editMeeting21(id){if(!manager())return;let m=data.meetings.find(x=>x.id
  dialog('Edit meeting and warnings','<div class="fields">'+field('Meeting title',inp('title',m.title,'text','required'),'full')+field('Date (IST)',inp('day',o.year+'-'+o.month+'-'+o.day,'date','required '+(fixed?'readonly':'')))+field('Time (IST)',inp('time',o.hour+':'+o.minute,'time','required '+(fixed?'readonly':'')))+field('Facilitator',inp('facilitator',m.facilitator),'full')+'</div><h3>Agenda length and warning time (minutes)</h3><p class="muted">0 disables warning. One distinct end alarm is always available. Duration locks when the meeting begins.</p><div class="fields">'+segs.map((s,i)=>field(s[0]+' duration',inp('duration'+i,m.durations[i],'number','min="1" max="180" required '+(fixed?'readonly':'')))+field(s[0]+' warning',inp('warning'+i,m.warnings?.[i]??1,'number','min="0" max="180" required'))).join('')+'</div>'+field('Conclusion',ta('summary',m.summary||''))+field('Next meeting date',inp('next',m.next_meeting||'','date')),async v=>{let ds=segs.map((_,i)=>Number(v['duration'+i])),ws=segs.map((_,i)=>Number(v['warning'+i]));if(ws.some((w,i)=>!Number.isInteger(w)||w<0||w>ds[i]))throw Error('Warning must fit its segment');await api.rpc('vaw21_edit_meeting',{p_mid:m.id,p_title:v.title,p_at:fixed?m.planned_at:new Date(v.day+'T'+v.time+':00+05:30').toISOString(),p_facilitator:v.facilitator,p_durations:ds,p_warnings:ws,p_summary:v.summary||'',p_next:v.next||null});toast('Meeting settings saved')});
 }
 function meetingToolsPage(){if(!manager())return empty('Meeting management only');let m=v21Current();return header('Meeting tools','Schedule, edit, invite, review and record after meeting',btn('+ Create meeting','new-meeting','primary'))+(data.meetings.length?'<div class="toolbar">'+meetSelect()+'</div>':'')+(m?'<section class="card v21-section"><h3>'+e(m.title)+'</h3><p>'+dateFmt(m.planned_at)+' · '+timeFmt(m.planned_at)+' IST · '+e(m.facilitator)+'</p><div class="toolbar">'+btn('Edit details & warnings','v21-edit-meeting','primary','data-id="'+m.id+'"')+btn('Invite all members','v21-invite','outline','data-id="'+m.id+'"')+btn('Phone calendar','v21-calendar','outline','data-id="'+m.id+'"')+(pastMeeting(m)?btn('Enter / correct ratings','v21-ratings','outline','data-id="'+m.id+'"'):'')+btn('Bulk meeting entry','v21-open-bulk','outline')+(isAdmin()?btn('Move to Trash','v21-trash','outline','data-id="'+m.id+'"'):'')+'</div><div class="notice">One open meeting at a time. Close it to schedule the next one. Invitations are queued for the configured delivery worker.</div></section>':empty('Create the next Level 10 meeting.'))+soundSettings21()+reminderPanel()+queuePanel()}
-const v21SoundsKey='vaw21-sounds';
-let s21={warning:'default',end:'default',meeting:'default',audio:{}};try{s21={...s21,...JSON.parse(localStorage.getItem(v21SoundsKey)||'{}')}}catch{}
-let soundCtx;
-function saveSounds21(){try{localStorage.setItem(v21SoundsKey,JSON.stringify(s21));toast('Sounds saved for this browser')}catch{toast('Browser storage full; sounds apply for this session only')}}
-function soundSettings21(){return '<section class="card v21-section"><h3>Meeting alarm sounds</h3><p class="muted">Distinct default warning, segment-end and meeting-end alarms. Custom audio is saved on this browser. Keep presenter screen awake.</p>'+[['warning','Warning (gentle chime)'],['end','Segment end (double bell)'],['meeting','Meeting end (triple bell)']].map(([k,l])=>'<div class="v21-formline"><strong>'+l+'</strong><select data-sound-choice="'+k+'">'+opt('default','Default',s21[k])+opt('silent','Silent',s21[k])+(s21.audio[k]?opt('custom',s21.audio[k].name,s21[k]):'')+'</select>'+btn('Test','v21-sound','outline small','data-kind="'+k+'"')+'<label class="v21-muted">Upload MP3/WAV <input type="file" accept="audio/*" data-sound-file="'+k+'"></label></div>').join('')+'</section>'}
+// VAW BOS 2.1 alarm storage maintenance. Only device-local audio is changed.
+// Save the actual Blob to IndexedDB; do not encode current uploads in localStorage.
+const v21SoundsKey='vaw21-sounds',v21AlarmDbName='vaw-bos-21-alarm-storage',v21AlarmStore='alarms';
+const v21AlarmLabels=[['warning','Warning (gentle chime)'],['end','Segment end (double bell)'],['meeting','Meeting end (triple bell)']];
+const v21AlarmKinds=v21AlarmLabels.map(([kind])=>kind);
+let s21={warning:'default',end:'default',meeting:'default',audio:{}};
+let soundCtx,v21AlarmDbPromise=null,v21SoundLoading=true,v21SoundStorageError=false;
+const v21SoundUnsaved=new Set(),v21SoundBusy=new Set();
+function v21SoundRecord(kind,choice='default',name='',blob=null){
+ return {kind,choice:['default','silent','custom'].includes(choice)&&!(choice==='custom'&&!blob)?choice:'default',name:blob?String(name||'Custom alarm'):'',blob:blob||null};
+}
+function v21LegacySounds(){
+ let legacy={};try{legacy=JSON.parse(localStorage.getItem(v21SoundsKey)||'{}')||{}}catch{}
+ return v21AlarmKinds.map(kind=>{
+  let old=legacy.audio?.[kind],blob=null;
+  if(typeof old?.data==='string'){
+   try{
+    const match=old.data.match(/^data:([^;,]*);base64,([A-Za-z0-9+/=\s]+)$/i);
+    if(match){const bytes=atob(match[2]),array=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)array[i]=bytes.charCodeAt(i);blob=new Blob([array],{type:match[1]||'application/octet-stream'});}
+   }catch{}
+  }
+  return v21SoundRecord(kind,legacy[kind],old?.name,blob);
+ });
+}
+function v21OpenAlarmDb(){
+ if(v21AlarmDbPromise)return v21AlarmDbPromise;
+ let pending=new Promise((resolve,reject)=>{
+  if(typeof indexedDB==='undefined'){reject(new Error('Browser does not allow sound storage'));return}
+  const req=indexedDB.open(v21AlarmDbName,1);
+  let blocked=false;
+  req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(v21AlarmStore))db.createObjectStore(v21AlarmStore,{keyPath:'kind'})};
+  req.onsuccess=()=>{const db=req.result;if(blocked){db.close();return}db.onversionchange=()=>{db.close();v21AlarmDbPromise=null};resolve(db)};
+  req.onerror=()=>reject(req.error||new Error('Unable to open sound storage'));
+  req.onblocked=()=>{blocked=true;reject(new Error('Close other VAW BOS tabs, then retry'))};
+ });
+ v21AlarmDbPromise=pending;
+ pending.catch(()=>{if(v21AlarmDbPromise===pending)v21AlarmDbPromise=null});
+ return pending;
+}
+function v21AlarmTransaction(db,operation){
+ return new Promise((resolve,reject)=>{
+  let tx,result,failure;
+  try{
+   tx=db.transaction(v21AlarmStore,'readwrite');
+   tx.oncomplete=()=>resolve(result);
+   tx.onabort=()=>reject(failure||tx.error||new Error('Sound storage transaction was cancelled'));
+   tx.onerror=()=>{ /* default IndexedDB error handling aborts the transaction */ };
+   operation(tx.objectStore(v21AlarmStore),value=>{result=value},err=>{failure=err;try{tx.abort()}catch{reject(err)}});
+  }catch(err){if(tx)try{tx.abort()}catch{}reject(err)}
+ });
+}
+function v21CurrentSoundRecord(kind){
+ const audio=s21.audio[kind];return v21SoundRecord(kind,s21[kind],audio?.name,audio?.blob);
+}
+function v21InstallSound(record){
+ const {kind,choice,name,blob}=v21SoundRecord(record.kind,record.choice,record.name,record.blob);
+ const previous=s21.audio[kind];let data=null;
+ if(blob)data=previous?.blob===blob?previous.data:URL.createObjectURL(blob);
+ if(previous?.data&&previous.data!==data)URL.revokeObjectURL(previous.data);
+ if(blob)s21.audio[kind]={name,blob,data};else delete s21.audio[kind];
+ s21[kind]=choice;
+}
+function v21RepaintSounds(){
+ document.querySelectorAll('[data-v21-sound-panel]').forEach(panel=>{panel.outerHTML=soundSettings21()});
+}
+async function v21RestoreSounds(){
+ const legacy=v21LegacySounds();
+ try{
+  const db=await v21OpenAlarmDb();
+  const loaded=await v21AlarmTransaction(db,(store,finish,fail)=>{
+   const req=store.getAll();
+   req.onsuccess=()=>{
+    try{
+     const existing=new Map(req.result.map(r=>[r.kind,r]));
+     const records=legacy.map(fallback=>{
+      if(existing.has(fallback.kind)){let r=existing.get(fallback.kind);return v21SoundRecord(r.kind,r.choice,r.name,r.blob)}
+      store.put(fallback);return fallback;
+     });
+     finish(records);
+    }catch(err){fail(err)}
+   };
+  });
+  loaded.forEach(v21InstallSound);
+  // Only remove this app's old audio key, and only after a committed migration.
+  // Do not clear auth, any other local storage, or any Supabase data.
+  try{localStorage.removeItem(v21SoundsKey)}catch{}
+ }catch{
+  v21SoundStorageError=true;
+  legacy.forEach(record=>{try{v21InstallSound(record)}catch{}v21SoundUnsaved.add(record.kind)});
+ }finally{
+  v21SoundLoading=false;v21RepaintSounds();
+ }
+}
+const v21SoundReady=v21RestoreSounds();
+async function v21SaveAlarm(kind,record){
+ if(!v21AlarmKinds.includes(kind)||v21SoundBusy.has(kind))return;
+ await v21SoundReady;
+ if(v21SoundBusy.has(kind))return;
+ v21SoundBusy.add(kind);
+ try{
+  v21InstallSound(record);
+  v21SoundUnsaved.add(kind);v21RepaintSounds();
+  const db=await v21OpenAlarmDb();
+  await v21AlarmTransaction(db,(store,finish)=>{store.put(record);finish(true)});
+  v21SoundUnsaved.delete(kind);v21SoundStorageError=false;
+  toast('Alarm saved on this browser');
+ }catch{
+  v21SoundStorageError=true;v21SoundUnsaved.add(kind);
+  toast('Could not save this alarm. It is available for this session only; use Retry saving.');
+ }finally{
+  v21SoundBusy.delete(kind);v21RepaintSounds();
+ }
+}
+async function v21ChooseAlarm(kind,choice){
+ if(!v21AlarmKinds.includes(kind)||!['default','silent','custom'].includes(choice))return;
+ await v21SoundReady;
+ let r=v21CurrentSoundRecord(kind);if(choice==='custom'&&!r.blob)return;
+ await v21SaveAlarm(kind,v21SoundRecord(kind,choice,r.name,r.blob));
+}
+async function v21UploadAlarm(kind,file){
+ if(!v21AlarmKinds.includes(kind)||!file)return;
+ if(!file.size||file.size>10*1024*1024)throw Error('Choose an audio file between 1 byte and 10 MB');
+ const ext=String(file.name).match(/\.([A-Za-z0-9]+)$/)?.[1]?.toLowerCase();
+ const audioTypes={mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',ogg:'audio/ogg',aac:'audio/aac',flac:'audio/flac',webm:'audio/webm'};
+ if(!file.type?.startsWith('audio/')&&!audioTypes[ext])throw Error('Choose an MP3, WAV or another supported audio file');
+ const blob=file.slice(0,file.size,file.type?.startsWith('audio/')?file.type:audioTypes[ext]);
+ await v21SaveAlarm(kind,v21SoundRecord(kind,'custom',file.name,blob));
+}
+async function v21RemoveAlarm(kind){
+ if(!v21AlarmKinds.includes(kind))return;
+ await v21SoundReady;
+ await v21SaveAlarm(kind,v21SoundRecord(kind,s21[kind]==='silent'?'silent':'default'));
+}
+async function v21RetryAlarm(kind){
+ if(!v21AlarmKinds.includes(kind))return;
+ await v21SoundReady;
+ await v21SaveAlarm(kind,v21CurrentSoundRecord(kind));
+}
+function soundSettings21(){
+ const status=v21SoundLoading?'Loading saved device sounds…':v21SoundStorageError||v21SoundUnsaved.size?'Some sounds could not be saved. Retry saving before closing this tab.':'Sounds are stored locally on this device and retained across browser restarts unless site data is cleared.';
+ return '<section class="card v21-section" data-v21-sound-panel><h3>Meeting alarm sounds</h3><p class="muted">Choose a distinct warning, segment-end and meeting-end alarm. Upload MP3/WAV (up to 10 MB per alarm). Keep the presenter screen awake.</p><p class="'+(v21SoundStorageError||v21SoundUnsaved.size?'v21-warn':'muted')+'" role="status">'+e(status)+'</p>'+v21AlarmLabels.map(([k,l])=>{
+  const audio=s21.audio[k],busy=v21SoundBusy.has(k),disabled=v21SoundLoading||busy?' disabled':'',attr='data-kind="'+k+'"'+disabled;
+  const detail=busy?'Saving…':v21SoundLoading?'Loading…':v21SoundUnsaved.has(k)?'Not saved':audio?'Saved on this device · '+(audio.blob.size/1024).toFixed(0)+' KB':'Built-in or silent';
+  return '<div class="v21-formline"><strong>'+l+'</strong><select aria-label="'+e(l)+'" data-sound-choice="'+k+'"'+disabled+'>'+opt('default','Default',s21[k])+opt('silent','Silent',s21[k])+(audio?opt('custom',audio.name,s21[k]):'')+'</select>'+btn('Test','v21-sound','outline small',attr)+'<label class="v21-muted">Upload audio <input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" data-sound-file="'+k+'"'+disabled+'></label>'+(audio?btn('Remove custom sound','v21-sound-delete','outline small',attr):'')+(v21SoundUnsaved.has(k)&&!busy?btn('Retry saving','v21-sound-retry','outline small',attr):'')+'<small class="v21-muted" style="flex-basis:100%">'+e(detail)+'</small></div>';
+ }).join('')+'</section>';
+}
 unlockSound=function(){try{soundCtx ||= new (window.AudioContext||window.webkitAudioContext)();soundCtx.resume()}catch{}};
 playAlarm=function(type){if(s21[type]==='silent')return;if(s21[type]==='custom'&&s21.audio[type]){let a=$('alarmPlayer');a.src=s21.audio[type].data;a.volume=1;a.currentTime=0;a.play().catch(()=>toast('Tap Test alarm to enable playback'));return}try{unlockSound();let c=soundCtx;if(!c)return;let tones=type==='warning'?[[660,0,.18],[880,.24,.18]]:type==='meeting'?[[523,0,.3],[784,.35,.3],[1047,.7,.42]]:[[440,0,.32],[440,.38,.32]];for(let [freq,start,len] of tones){let o=c.createOscillator(),g=c.createGain();o.type=type==='warning'?'sine':'triangle';o.frequency.value=freq;g.gain.setValueAtTime(0,c.currentTime+start);g.gain.linearRampToValueAtTime(.22,c.currentTime+start+.025);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+start+len);o.connect(g).connect(c.destination);o.start(c.currentTime+start);o.stop(c.currentTime+start+len+.02)}}catch{toast('Audio unavailable on this device')}};
 async function readDataUrl(file){return await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
@@ -495,7 +636,7 @@ function notificationsPage(){let m=displayedMeeting();return header('Notificatio
 function calendar21(id){let m=data.meetings.find(x=>x.id===id);if(!m)return;const f=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&');let end=Date.parse(m.planned_at)+m.durations.reduce((a,b)=>a+Number(b),0)*60000;downloadFile('VAW_Level10_'+indiaDate(new Date(m.planned_at))+'.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//VAW BOS//Level10//EN','BEGIN:VEVENT','UID:'+m.id+'@vaw-bos','DTSTAMP:'+f(Date.now()),'DTSTART:'+f(m.planned_at),'DTEND:'+f(end),'SUMMARY:'+esc(m.title),'DESCRIPTION:'+esc('Facilitator: '+m.facilitator+'\nhttps://vishwakarmaindia.github.io/level10/'),'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Level 10 meeting in 15 minutes','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n'),'text/calendar;charset=utf-8');toast('Open the calendar file to add the reminder')}
 function base64Bytes21(s){let t=(s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(t),c=>c.charCodeAt(0))}
 async function push21(on){if(demo)throw Error('Push is unavailable in demo');if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('Push unsupported. On iPhone add to Home Screen and open the installed app.');if(on&&!v21Settings.vapid_public)throw Error('Ask Admin to complete the push setup first.');if(on&&await Notification.requestPermission()!=='granted')throw Error('Notification permission not granted');let reg=await navigator.serviceWorker.register('./sw.js',{scope:'./'});await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(on){if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64Bytes21(v21Settings.vapid_public)});await api.rpc('vaw21_push_register',{p_sub:sub.toJSON(),p_remove:false});toast('This device is subscribed. Test delivery after worker setup.')}else{if(sub){await api.rpc('vaw21_push_register',{p_sub:sub.toJSON(),p_remove:true});await sub.unsubscribe()}toast('Device notifications disabled')}}
-document.addEventListener('change',async ev=>{try{let t=ev.target;if(t.id==='v21Meeting'){v21MeetingId=t.value;v21BulkSelected=[];v21Preview=null;if(view==='bulk')await loadBulk();else render()}if(t.dataset.soundChoice){s21[t.dataset.soundChoice]=t.value;saveSounds21()}if(t.dataset.soundFile){let file=t.files?.[0];if(!file)return;if(file.size>1200000||!file.type.startsWith('audio/'))throw Error('Choose audio under 1.2 MB per alarm');let k=t.dataset.soundFile;s21.audio[k]={name:file.name,data:await readDataUrl(file)};s21[k]='custom';saveSounds21();render()}}catch(e){toast(e.message)}});
+document.addEventListener('change',async ev=>{try{let t=ev.target;if(t.id==='v21Meeting'){v21MeetingId=t.value;v21BulkSelected=[];v21Preview=null;if(view==='bulk')await loadBulk();else render()}if(t.dataset.soundChoice)await v21ChooseAlarm(t.dataset.soundChoice,t.value);if(t.dataset.soundFile){let file=t.files?.[0];if(file)await v21UploadAlarm(t.dataset.soundFile,file)}}catch(e){toast(e.message)}});
 document.addEventListener('submit',async ev=>{if(ev.target.id!=='v21Reminders')return;ev.preventDefault();try{let v=values(ev.target);if(v.day1===v.day2)throw Error('Choose two different days');await api.rpc('vaw21_set_reminders',{p_enabled:!!v.enabled,p_day1:Number(v.day1),p_time1:v.time1,p_day2:Number(v.day2),p_time2:v.time2});await refresh();toast('Reminder schedule saved')}catch(e){toast(e.message)}});
 document.addEventListener('click',async ev=>{let b=ev.target.closest('[data-action^="v21-"]');if(!b)return;let d=b.dataset;try{switch(d.action){
 case 'v21-report':await downloadReport21(d.id);break;
@@ -509,6 +650,8 @@ case 'v21-invite':{let m=data.meetings.find(x=>x.id===d.id);dialog('Queue meetin
 case 'v21-logo':logoDialog();break;
 case 'v21-logo-reset':await api.rpc('vaw21_logo',{p_logo:null});await refresh();break;
 case 'v21-sound':playAlarm(d.kind);break;
+case 'v21-sound-delete':await v21RemoveAlarm(d.kind);break;
+case 'v21-sound-retry':await v21RetryAlarm(d.kind);break;
 case 'v21-push-on':await push21(true);break;
 case 'v21-push-off':await push21(false);break;
 case 'v21-activity':await loadActivity();break;
