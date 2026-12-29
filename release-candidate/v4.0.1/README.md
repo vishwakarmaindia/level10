@@ -1,20 +1,16 @@
-# VAW BOS 4.0.1 — staged frontend, not deployable
+# VAW BOS 4.0.1 — isolated staging candidate (not production deployment)
 
-This folder is deliberately isolated from the repository root. Do not merge or deploy it as the production site. The live root index, help, service worker, manifest, configuration, database and notification system are unchanged.
+The unchanged root V4.0 frontend remains deployed from main. This folder is intentionally isolated and has a blank backend configuration. No production data or secrets are in this folder.
 
-The approved Beta 3 frontend has been matched against the exact V4.0 production baseline. The candidate removes production connection values and is intended only for a separate staging origin and staging database using synthetic records.
+## Staging verification, 29 Dec 2026
 
-Before deployment:
-- Verify current Supabase schema, RLS, auth and account-management RPCs, including activated-account recovery and safe dependency checks.
-- Establish a verified backup and restoration route.
-- Test report access, historical attendance and delivery completeness; test mobile/desktop navigation.
-- Verify reminder enrichment on synthetic recipients; preserve existing queue, deduplication, schedule, email/push delivery and worker. No SQL is applied by this branch.
-- Validate account management and email changes, then test the final merged frontend, including existing login/demo behavior.
-- After successful staging, prepare a minimal production change against the current main commit, preserving existing configuration. Verify rollback and release.
+- A separate Supabase Free project has the production schema, RLS, grants, and synthetic data only. No cron, real delivery worker, real recipients, or production secrets were copied.
+- Tested actual database: pending/confirmed/unlinked status, duplicate and dependency checks, correction/deletion of unlinked accounts, deactivate/reactivate, ordinary member denied.
+- Tested actual Auth Admin API with fictional unconfirmed signup: original stable employee ID, Auth ID, attendance, and audit preserved, old confirmation token invalidated, new email remains unconfirmed, queue empty. Confirmed account correction is deliberately blocked pending separate verified recovery.
+- Tested actual meeting email queue: recipient-specific prior same-series To-Do and professional Rock recap, first-time welcome, personal Rocks excluded, subject/dedup intact, invitation/push/To-Do messages unchanged.
+- V4 source with real isolated API was rendered in a Node DOM test harness for CEO/member; role-scoped Reports, Task Management, Organisation Chart, pending account status, and old demo path passed. Offline four-role smoke tests also passed. Browser binary could not be installed; full authenticated visual browser test and real email receipt are not asserted.
+- Production main commit 7f81bc3629097fef3c1d6bc8cbcead29e789e685 unchanged. All 33 production tables' read-only content fingerprints matched before/after staging work; original delivery Edge Function version 13 and five-minute cron remain active, unchanged. No live migration or account change.
 
-The separate approved offline beta passed its scripted navigation and report checks; this does not constitute production integration testing. No live rollout is authorized from this staging folder alone.
+## Release gate
 
-## Production audit follow-up (29 Dec 2026)
-The production project and source baseline were verified read-only. The existing scheduler and delivery function remain active and untouched. The candidate now distinguishes a linked account from a confirmed email, resolves account status only through a restricted staging RPC, and fails closed when confirmation status is unavailable. Resend is enabled for a verified pending signup; linked-email changes remain blocked until secure recovery is implemented and tested. Reminder preview selects a previously invited meeting within the same series. Offline and mocked-role checks passed. No production migration, live email test, root file change, deployment or database backup verification was performed.
-
-A separate staging database and a verified current backup are still required. Companion database SQL is an unexecuted private staging draft; do not copy it to production. Do not deploy this folder.
+Full production backup export was blocked by the connected service. Fingerprints verify preservation but are not a recoverable data backup. Wait for the owner's verified current backup or explicit approval of the tested additive release using the rollback plan without a full export. Never deploy this staging folder to production. The private release checkpoint holds approved candidate code, SQL and rollback instructions.
