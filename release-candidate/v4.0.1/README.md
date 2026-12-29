@@ -13,3 +13,8 @@ Before deployment:
 - After successful staging, prepare a minimal production change against the current main commit, preserving existing configuration. Verify rollback and release.
 
 The separate approved offline beta passed its scripted navigation and report checks; this does not constitute production integration testing. No live rollout is authorized from this staging folder alone.
+
+## Production audit follow-up (29 Dec 2026)
+The production project and source baseline were verified read-only. The existing scheduler and delivery function remain active and untouched. The candidate now distinguishes a linked account from a confirmed email, resolves account status only through a restricted staging RPC, and fails closed when confirmation status is unavailable. Resend is enabled for a verified pending signup; linked-email changes remain blocked until secure recovery is implemented and tested. Reminder preview selects a previously invited meeting within the same series. Offline and mocked-role checks passed. No production migration, live email test, root file change, deployment or database backup verification was performed.
+
+A separate staging database and a verified current backup are still required. Companion database SQL is an unexecuted private staging draft; do not copy it to production. Do not deploy this folder.
