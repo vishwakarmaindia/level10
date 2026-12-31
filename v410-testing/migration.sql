@@ -318,4 +318,60 @@ create function public.vaw410_scoped_schedule(p_title text,p_at timestamptz,p_de
 revoke all on function public.vaw410_scoped_schedule(text,timestamptz,uuid,uuid[]) from public,anon,authenticated; grant execute on function public.vaw410_scoped_schedule(text,timestamptz,uuid,uuid[]) to authenticated; grant execute on function vaw410_private.scoped_schedule(text,timestamptz,uuid,uuid[]) to authenticated;
 create function public.vaw410_scoped_attendance(p_mid uuid,p_member uuid,p_status text) returns void language sql set search_path='' as $$select vaw410_private.scoped_attendance(p_mid,p_member,p_status)$$;
 revoke all on function public.vaw410_scoped_attendance(uuid,uuid,text) from public,anon,authenticated; grant execute on function public.vaw410_scoped_attendance(uuid,uuid,text) to authenticated; grant execute on function vaw410_private.scoped_attendance(uuid,uuid,text) to authenticated;
+
+-- V4.1.0 final testing: preserve unconfigured member behavior; constrain configured department facilitators.
+
+create function vaw410_private.person_in_scope(p_member uuid) returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce(public.is_active_member() and (public.is_admin() or p_member=vaw410_private.me() or not exists (select 1 from vaw410_private.access a where a.member_id=vaw410_private.me() and cardinality(a.facilitator_modules)>0 and not a.all_departments) or exists(select 1 from vaw410_private.access a join public.team_members t on t.id=p_member and t.department_id=any(a.department_ids) where a.member_id=vaw410_private.me())),false)
+$$;
+revoke all on function vaw410_private.person_in_scope(uuid) from public,anon,authenticated;
+grant execute on function vaw410_private.person_in_scope(uuid) to authenticated;
+grant execute on function vaw410_private.has_menu(text) to authenticated;
+CREATE OR REPLACE FUNCTION public.vaw3_directory()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare me uuid:=public.vaw2_member_id(); result jsonb;
+begin
+ if not public.is_active_member() then raise exception 'Active employee required'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',t.id,'name',t.display_name,'department_id',t.department_id,'department',coalesce(d.name,'Leadership'),
+ 'role',t.role,'core_access',t.core_access,'active',t.active,'manager_id',p.manager_id,'designation',coalesce(p.designation,''),'photo',p.photo,
+ 'email',case when public.is_admin() or t.id=me or public.vaw3_direct_manager(t.id,me) or public.vaw3_direct_manager(me,t.id) then t.email else null end,
+ 'mobile',case when public.is_admin() or t.id=me or public.vaw3_direct_manager(t.id,me) or public.vaw3_direct_manager(me,t.id) then p.work_mobile else null end)
+ order by t.display_name),'[]') into result
+ from public.team_members t left join public.vaw3_people p on p.member_id=t.id left join public.departments d on d.id=t.department_id
+ where (t.active or public.is_admin()) and vaw410_private.person_in_scope(t.id);
+ return result;
+end; $function$;
+CREATE OR REPLACE FUNCTION public.vaw3_task_access(p_owner uuid, p_assigner uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+ select public.is_active_member() and vaw410_private.has_menu('tasks') and vaw410_private.person_in_scope(p_owner) and (public.is_admin() or public.vaw2_member_id() in (p_owner,p_assigner) or public.vaw3_direct_manager(p_owner,public.vaw2_member_id()))
+$function$;
+CREATE OR REPLACE FUNCTION public.vaw3_can_assign(p_owner uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+ select public.is_active_member() and vaw410_private.has_menu('tasks') and vaw410_private.person_in_scope(p_owner) and exists(select 1 from public.team_members where id=p_owner and active)
+$function$;
+create policy vaw410_tasks_menu_and_scope on public.vaw3_tasks as restrictive for select to authenticated using (vaw410_private.has_menu('tasks') and vaw410_private.person_in_scope(owner_id));
+
+CREATE OR REPLACE FUNCTION public.vaw3_task_history(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+ if not exists(select 1 from public.vaw3_tasks where id=p_id and vaw410_private.has_menu('tasks') and vaw410_private.person_in_scope(owner_id) and (deleted_at is null or public.is_admin()) and (public.vaw3_task_access(owner_id,assigner_id) or (public.is_active_member() and public.vaw2_member_id()=any(informed_ids)))) then raise exception 'Task access denied'; end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('action',e.action,'details',e.details,'actor',coalesce(t.display_name,'System'),'at',e.created_at) order by e.created_at desc)
+ from public.vaw3_events e left join public.team_members t on t.id=e.actor_id where e.entity_type='task' and e.entity_id=p_id),'[]');
+end; $function$;
 commit;
