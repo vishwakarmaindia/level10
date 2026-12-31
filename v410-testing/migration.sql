@@ -152,7 +152,6 @@ begin
  select * into d from vaw410_private.diary where id=p_id for update;
  if not found or not vaw410_private.has_menu('diary') or d.owner_id<>vaw410_private.me() then raise exception 'Only the assigned employee can complete this occurrence';end if;
  if p_date is null or p_date>vaw410_private.today() or not vaw410_private.occurs(d.start_date,d.end_date,d.stopped_at,d.unit,d.step,d.weekdays,p_date) then raise exception 'No scheduled occurrence on this date';end if;
- if d.require_remarks and trim(coalesce(p_remarks,''))='' then raise exception 'Completion remarks required';end if;
  insert into vaw410_private.diary_completion(diary_id,occurrence,completed_by,remarks) values(d.id,p_date,vaw410_private.me(),coalesce(p_remarks,'')) on conflict(diary_id,occurrence) do nothing;
 end$$;
 create function vaw410_private.diary_end(p_id uuid,p_end date,p_stop boolean) returns void language plpgsql security definer set search_path='' as $$
