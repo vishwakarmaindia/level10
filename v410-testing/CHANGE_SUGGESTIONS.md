@@ -24,6 +24,8 @@ Received: 02 January 2027 (IST). Active entries below are **Pending approval**. 
 | W01-06 | 02 Jan 2027 | Reports / Attendance | In the Combined Attendance Report, first display the last eligible meeting's attendance report and then a quarter-wise cumulative attendance report. Add multi-select filters for meetings and employees/users, plus department where applicable, with All/Select All and clear filters. Show invited/expected, present, absent and not-marked separately and calculate presence ratio for the selected invited attendance opportunities. Use the April–March financial-year quarters and actual eligible meetings only. | Pending approval | — | — |
 | W01-07 | 02 Jan 2027 | Meeting Scheduling / Attendance | Verify whether upcoming meetings already have an editable attendance-opening window; if missing or incomplete, add an authorised CEO/Admin/facilitator setting when scheduling or editing applicable upcoming meetings. Configure the attendance opening by date/time or relative hours before the meeting; configure closing time or open duration in hours/minutes, with the existing conclusion cutoff and default behavior preserved unless changed. Show the effective attendance window to invited members and enforce it server-side. | Pending approval | — | — |
 
+| W01-08 | 02 Jan 2027 | Scorecard / KPIs | Allow users with Scorecard access to create their own KPIs, and authorised facilitators to create KPIs for members within their permitted departments. Manage KPI definitions and targets quarter-wise; allow selected KPIs to be carried forward to the next quarter or a selected quarter in the next financial year. Preserve historical targets and weekly results; copy selected definitions rather than overwriting past records. | Pending approval | — | — |
+
 ### W01-05 — Weekly Action Sheet requirements
 - One consolidated sheet covering all Rocks and their weekly actions for the selected employee and quarter, rather than separate Focus Sheets or one sheet per Rock.
 - Header: name, department, financial year/quarter, and available employee details (e.g., designation). Do not invent missing details.
@@ -43,6 +45,14 @@ Received: 02 January 2027 (IST). Active entries below are **Pending approval**. 
 - Retain existing attendance defaults for meetings without overrides. Validate start/end and keep normal self-check-in closed after conclusion; preserve existing attendance records, timestamps and audit trail. Recompute relative windows if a meeting is rescheduled; show the effective local times to avoid confusion.
 - Example for review: attendance opens 1 hour before a 10 AM meeting (9 AM IST) and a 2-hour duration closes at 11 AM IST or conclusion, whichever is earlier. Example only, not a new default.
 - Only authorised meeting managers can edit the window; invited members can mark their own attendance only within the applicable window.
+
+### W01-08 — Quarterly Scorecard KPI ownership and carry-forward
+- Employee with Scorecard/Core Team access: add a new KPI assigned to themselves, with KPI name, unit, target, target rule and the financial year/quarter. Retain their ability to enter weekly achievements and notes.
+- CEO/Admin: manage all employee KPIs. Facilitator: create member KPIs only where the assigned Scorecard/Core Team menu permission and department scope allow. Enforce the same permissions server-side.
+- Scorecards apply to the selected financial-year quarter (April–March FY); weekly achievement entry continues within that quarter. Show historical quarters separately and preserve past KPI definitions, targets, ownership and actual achievements.
+- Provide tick-box selection of one or multiple KPI definitions and an explicit destination quarter, including next quarter or the desired quarter in the next financial year. Copy selected KPI definitions/targets into the destination, without copying past achievement values or overwriting existing records; validate duplicates and keep a reference to the source. Allow review of destination targets before saving.
+- Suggested controls for review: financial year and quarter selectors, Add My KPI, Add Member KPI (authorised facilitator/CEO), and Carry Forward Selected KPIs. No automatic carry-forward or retroactive edits unless expressly approved.
+- **Status:** Recorded only on 02 January 2027. Awaiting explicit approval to implement; V4.2.0 testing/upgrade process remains paused.
 
 ### Design considerations for review (not independently approved)
 - Employee workspace can include reporting manager, Weekly Action Sheet and applicable performance/attendance history. Apply server-side authorization, not just menu visibility.
