@@ -64,6 +64,14 @@ Vinod approved resuming the new-version work. The seven active Week 1 suggestion
 
 **Release status:** Offline UI/functional review only. Real Supabase integration, server-side authorization, database migration/rehearsal, notification regressions and backup/recovery verification remain release gates. Production remains on V4.1.0; no live migration or production deployment has been performed. The V4.2.0 testing branch contains the offline review build in `v420-testing/index.html`. Do not deploy this offline file as the company app.
 
+## 02 January 2027 — W01-08 additional approved scorecard changes
+
+- Historical KPIs are grouped by past financial-year quarter, at the bottom of Quarterly Scorecards in collapsed dropdowns. Historical score targets and achievements are read only.
+- Multiple past KPIs can be selected across quarters and copied into an editable destination quarter with individual revised targets. Duplicate lineage/name copies are blocked; all past results remain unchanged.
+- Weekly entry is limited to the nearest scheduled future eligible meeting per member, requiring their invitation and scope. No later-meeting or historical score entries can be saved in the offline adapter.
+- CEO/Admin may delete active current/future KPIs. Deletion archives the KPI, removes empty future rows, preserves entered results and audit history. Facilitators and members cannot delete KPIs.
+- Status: approved by the user and implemented in the offline V4.2.0 testing branch. Automated offline regression and permission checks passed. Live database integration, server-side enforcement and notification testing remain pending; production is unchanged.
+
 ## Future weeks
 
 Append each week with its date range, received dates and unique IDs. Keep all statuses pending unless Vinod explicitly approves them. Record approval date, testing outcomes, release version and release date when applicable.
