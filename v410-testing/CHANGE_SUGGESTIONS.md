@@ -21,6 +21,8 @@ Received: 02 January 2027 (IST). Active entries below are **Pending approval**. 
 | W01-03 | 02 Jan 2027 | Meeting Scheduling | Allow authorised users to edit scheduled meetings before they start, including date/time, title/subject, participants and other meeting details. Preserve existing invitation/notification behavior when rescheduling. | Pending approval | — | — |
 | W01-04 | 02 Jan 2027 | Meeting Calendar | Show the meeting series/team name in red above or below the title, highlight cards on cursor hover, and open editing on click for authorized upcoming meetings. Always show concluded meetings compactly; group multiple concluded meetings in an expandable dropdown with View History, Reopen, Attendance and Preparation Sheet actions. | Pending approval | — | — |
 | W01-05 | 02 Jan 2027 | Quarterly Rocks | Replace the proposed Weekly Focus Sheet with one consolidated **Weekly Action Sheet** for the selected employee and quarter. Show all their quarterly Rocks, associated weekly actions, and each Rock's completion timeline (number of weeks to complete). Header: employee name, department, quarter and relevant user details. Provide a PDF/print option for any authorised viewer of those Rocks. Use blank writable spaces for missing action details so the printed sheet can be completed manually. Do not create a separate Focus Sheet. | Pending approval | — | — |
+| W01-06 | 02 Jan 2027 | Reports / Attendance | In the Combined Attendance Report, first display the last eligible meeting's attendance report and then a quarter-wise cumulative attendance report. Add multi-select filters for meetings and employees/users, plus department where applicable, with All/Select All and clear filters. Show invited/expected, present, absent and not-marked separately and calculate presence ratio for the selected invited attendance opportunities. Use the April–March financial-year quarters and actual eligible meetings only. | Pending approval | — | — |
+| W01-07 | 02 Jan 2027 | Meeting Scheduling / Attendance | Verify whether upcoming meetings already have an editable attendance-opening window; if missing or incomplete, add an authorised CEO/Admin/facilitator setting when scheduling or editing applicable upcoming meetings. Configure the attendance opening by date/time or relative hours before the meeting; configure closing time or open duration in hours/minutes, with the existing conclusion cutoff and default behavior preserved unless changed. Show the effective attendance window to invited members and enforce it server-side. | Pending approval | — | — |
 
 ### W01-05 — Weekly Action Sheet requirements
 - One consolidated sheet covering all Rocks and their weekly actions for the selected employee and quarter, rather than separate Focus Sheets or one sheet per Rock.
@@ -30,6 +32,17 @@ Received: 02 January 2027 (IST). Active entries below are **Pending approval**. 
 - Print/download PDF; aim for a single readable landscape sheet, with clear pagination only if the quantity of Rocks/actions makes one page unreadable.
 - Allow members to print their own or other Rocks they are authorised to view; respect departmental and menu permissions.
 - This replaces W01-02. No separate Weekly Focus Sheet is to be added.
+
+### W01-06 — Combined Attendance Report layout
+- Section 1: Last Meeting Attendance — meeting title, team/series, date, expected/invited members, present, absent, not marked and presence percentage; compact member-level status.
+- Section 2: Quarter-wise Attendance — financial-year/quarter selector; multi-select meetings and employees, department filter; compact employee summary with meeting-wise status and totals/percentages. Uninvited meetings are not counted against employees. Make the denominator clear and do not silently equate unmarked attendance to confirmed absence.
+- Include a compact view and print/export where applicable; filters respect existing role/department permissions.
+
+### W01-07 — Meeting-specific attendance timeframe
+- On Schedule/Edit upcoming meeting: Attendance Settings, with selectable opening lead time (hours/minutes before the start) or explicit IST date/time; configurable closing time or duration of the attendance window.
+- Retain existing attendance defaults for meetings without overrides. Validate start/end and keep normal self-check-in closed after conclusion; preserve existing attendance records, timestamps and audit trail. Recompute relative windows if a meeting is rescheduled; show the effective local times to avoid confusion.
+- Example for review: attendance opens 1 hour before a 10 AM meeting (9 AM IST) and a 2-hour duration closes at 11 AM IST or conclusion, whichever is earlier. Example only, not a new default.
+- Only authorised meeting managers can edit the window; invited members can mark their own attendance only within the applicable window.
 
 ### Design considerations for review (not independently approved)
 - Employee workspace can include reporting manager, Weekly Action Sheet and applicable performance/attendance history. Apply server-side authorization, not just menu visibility.
