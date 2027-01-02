@@ -72,6 +72,16 @@ Vinod approved resuming the new-version work. The seven active Week 1 suggestion
 - CEO/Admin may delete active current/future KPIs. Deletion archives the KPI, removes empty future rows, preserves entered results and audit history. Facilitators and members cannot delete KPIs.
 - Status: approved by the user and implemented in the offline V4.2.0 testing branch. Automated offline regression and permission checks passed. Live database integration, server-side enforcement and notification testing remain pending; production is unchanged.
 
+## 02 January 2027 — Additional approved facilitator action rights and release gate
+
+Vinod approved final testing and V4.2.0 deployment only without affecting production records and notifications. Added a granular CEO/Admin-controlled checklist within the already assigned facilitator modules and departments. Ten available V4.2 action rights cover profile, diary, Rocks, KPI definitions, carry-forward, KPI entry, tasks, to-dos, scheduled meeting editing and attendance-window settings. KPI deletion and granting rights remain CEO/Admin only. Existing module-level rights are preserved when no explicit granular selection exists; explicit empty selection withdraws the new delegated actions. Own work permissions remain intact.
+
+- Updated offline practice UI and regression tests: passed selective rights, module and department restrictions, no self-escalation, revocation, preservation of own work and earlier V4.2 features.
+- Separate staging database only: created private granular-rights tables, audit and authenticated invoker RPC wrappers with server-side CEO, module and department checks. Ran rollback-only tests as synthetic CEO/facilitator: grant, deny, cross-department, self-escalation, invalid menu, privacy, revocation, no direct-table grant all passed. These test the rights-management API and permission predicate, not full domain API enforcement.
+- Security advisors checked; private rights tables are intentionally deny-by-default (RLS enabled, no direct authenticated grants).
+- Connected staging rights-review build is a partial integration. Other V4.2 new domain workflows remain practice-only; cannot promote until database-backed domain APIs and all legacy write paths enforce the rights, migration/rollback rehearsal and full notification regression pass.
+- Production checked read-only: V4.1.0 main blob unchanged, no vaw420 schema, scheduler active. No production data, grants, reminder settings, jobs, edge functions or app deployment changed. Existing live data may change through normal employee usage. No production release performed.
+
 ## Future weeks
 
 Append each week with its date range, received dates and unique IDs. Keep all statuses pending unless Vinod explicitly approves them. Record approval date, testing outcomes, release version and release date when applicable.
