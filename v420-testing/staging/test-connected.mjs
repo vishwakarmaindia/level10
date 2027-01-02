@@ -35,3 +35,24 @@ assert.match(htmlOut,/Delete KPI/);
 assert.match(htmlOut,/STAGING/);
 assert.ok(run("v420LiveKpiFor===profile.id"));
 console.log('PASS connected staging renderer and backend RPC routing using mock response');
+const q=run('v410Quarter()'),date=q+'T05:00:00Z';
+ctx.meetingFixture=[
+ {id:'closed-1',title:'Synthetic last concluded',series:'Sales Level 10',planned_at:date,status:'closed',roster:[{member_id:id,name:'Synthetic CEO',status:'present'},{member_id:'guest',name:'Synthetic member',status:'pending'}]},
+ {id:'open-1',title:'Synthetic open',series:'Sales Level 10',planned_at:date,status:'open',roster:[{member_id:id,name:'Synthetic CEO',status:'present'}]}
+];
+ctx.fakeApi.rpc=async(n,a)=>{assert.equal(n,'vaw410_scoped_meetings');return ctx.meetingFixture};
+await run("route('v420-attendance')");
+htmlOut=run("$('main').innerHTML");
+assert.match(htmlOut,/Synthetic last concluded/);
+assert.match(htmlOut,/Quarter-wise attendance/);
+assert.doesNotMatch(htmlOut,/Synthetic open/);
+assert.equal(run('v420LiveAtRows().filtered.length'),2);
+assert.equal(run('v420Count(v420LiveAtRows().filtered).ratio'),50);
+run("v420LiveAtPeople=[profile.id];render()");
+assert.equal(run('v420Count(v420LiveAtRows().filtered).ratio'),100);
+ctx.sheetPerson={id,name:'Synthetic CEO',department:'Leadership',designation:'CEO'};
+ctx.sheetRocks=[{title:'Synthetic quarterly Rock',rock_owner_id:id,rock_weeks:5,rock_plan:[{week:1,action:'Synthetic weekly action'}]}];
+assert.match(run("v420LiveSheetHTML(sheetPerson,v410Quarter(),sheetRocks)"),/Timeline: 5 weeks/);
+assert.match(run("v420LiveSheetHTML(sheetPerson,v410Quarter(),sheetRocks)"),/Synthetic weekly action/);
+assert.match(run("v420LiveSheetHTML(sheetPerson,v410Quarter(),sheetRocks)"),/Blank cells may be filled manually/);
+console.log('PASS connected reports renderer: latest closed attendance, member multi-filter, invited-only denominator, and Weekly Action Sheet');
