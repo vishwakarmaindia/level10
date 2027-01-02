@@ -1,0 +1,32 @@
+// Staging: actual authorized meeting and attendance configuration.
+const v420LiveMeetButton=(text,action,id)=>v420B(text,'v420-live-meet-'+action,id);
+const v420LiveMeetFuture=m=>m&&m.status==='open'&&!m.closed_at&&!m.timer&&Date.parse(m.planned_at)>Date.now();
+function v420LiveMeetRight(m,right){
+ if(!m||!v410Has('level10'))return false;if(isAdmin())return true;
+ if(right==='attendance_window'&&typeof m.can_edit_attendance==='boolean')return m.can_edit_attendance;
+ if(right==='meeting_edit'&&typeof m.can_edit_schedule==='boolean')return m.can_edit_schedule;
+ const d=m.v3_department_ids||m.departments||[];
+ return (d.length?d.every(id=>v420Right(right,id)):v420Right(right,null));
+}
+function v420LiveAttendanceDialog(m){
+ if(!v420LiveMeetFuture(m)||!v420LiveMeetRight(m,'attendance_window'))throw Error('Attendance window cannot be changed');
+ const w=m.v420_attendance||{},dt=v420Local(m.planned_at);
+ dialog('Attendance time window (IST)','<h3>'+e(m.title)+'</h3><div class="fields">'+v420F('Opening mode','<select name="openmode">'+opt('relative','Before meeting (minutes)',w.mode||'relative')+opt('fixed','Specific date and time',w.mode)+'</select>')+v420F('Minutes before start',v420Input('before',w.before_minutes??1440,'number','min="0" max="10080" required'))+v420F('Fixed opening date / time',v420Input('openat',w.open_at?v420Local(w.open_at):dt,'datetime-local'))+v420F('Closing mode','<select name="closemode">'+opt('conclusion','When meeting is concluded',w.close_mode||'conclusion')+opt('duration','Minutes after scheduled start',w.close_mode)+opt('fixed','Specific date and time',w.close_mode)+'</select>')+v420F('Minutes after start',v420Input('after',w.after_minutes??90,'number','min="0" max="10080" required'))+v420F('Fixed closing date / time',v420Input('closeat',w.close_at?v420Local(w.close_at):dt,'datetime-local'))+'</div>',async v=>{const cfg={mode:v.openmode,before_minutes:Number(v.before),open_at:v.openmode==='fixed'?v3ReadTime(v.openat):null,close_mode:v.closemode,after_minutes:Number(v.after),close_at:v.closemode==='fixed'?v3ReadTime(v.closeat):null};await api.rpc('vaw420_attendance_set',{p_mid:m.id,p_cfg:cfg});toast('Attendance window saved');if(view==='v410-scope-meetings')await v410ScopeFetch(m.id)},'Save attendance window')
+}
+function v420LiveSeriesDialog(m){
+ if(!v420LiveMeetFuture(m)||!v420LiveMeetRight(m,'meeting_edit'))throw Error('Meeting is locked or edit right unavailable');
+ dialog('Edit meeting series',field('Meeting series / team',inp('series',m.v3_series||m.series||'General Level 10','text','required maxlength="150"')),async v=>{await api.rpc('vaw420_edit_series',{p_mid:m.id,p_series:v.series});toast('Meeting series saved');if(view==='v410-scope-meetings')await v410ScopeFetch(m.id)},'Save series');
+}
+function v420LiveMeetDetails(m){
+ if(!v420LiveMeetFuture(m)||!v420LiveMeetRight(m,'meeting_edit'))throw Error('Meeting is locked or edit right unavailable');
+ if(view==='v410-scope-meetings')return v410ScopeAction('edit');
+ return editMeeting21(m.id);
+}
+const v420LiveCalendarBefore=v3CalendarPage;
+v3CalendarPage=function(){if(demo)return v420LiveCalendarBefore();const ms=[...data.meetings].sort((a,b)=>Date.parse(a.planned_at)-Date.parse(b.planned_at)),open=ms.filter(m=>m.status==='open'&&!m.closed_at),past=ms.filter(m=>!open.includes(m)).reverse();
+ const action=(m)=>v420LiveMeetFuture(m)&&v420LiveMeetRight(m,'meeting_edit')?v420LiveMeetButton('Edit meeting','edit',m.id):btn('Open meeting','v3-open-meeting','primary small',v3Attr('id',m.id));
+ const controls=m=>'<div class="toolbar">'+action(m)+btn('Attendance','v3-open-attendance','outline small',v3Attr('id',m.id))+btn('Preparation sheet','v310-open','outline small',v3Attr('id',m.id))+(v420LiveMeetFuture(m)&&v420LiveMeetRight(m,'meeting_edit')?v420LiveMeetButton('Edit series','series',m.id)+btn('Edit participants','v3-roster','outline small',v3Attr('id',m.id)):'')+(v420LiveMeetFuture(m)&&v420LiveMeetRight(m,'attendance_window')?v420LiveMeetButton('Attendance window','window',m.id):'')+(v306CanManage()&&v306Upcoming(m)?btn('Email schedule','v3-email-schedule','outline small',v3Attr('id',m.id))+btn('Push schedule','v307-meeting-card','outline small',v3Attr('id',m.id)):'')+v311Actions(m)+'</div>';
+ return header('Meeting Calendar','Scheduled and concluded meetings',canConduct()?btn('+ Schedule meeting','new-meeting','primary'):'')+'<div class="v3-grid">'+open.map(m=>'<section class="card v3-meeting-card v420-meeting-live"><p class="v420-series" style="color:#a72020">'+e(m.v3_series||'General Level 10')+'</p><h3>'+e(m.title)+'</h3><p>'+e(v3DateLabel(m.planned_at))+' · '+e(m.facilitator||'')+'</p><small>'+e(v420WindowText(m))+'</small>'+controls(m)+'</section>').join('')+'</div><section class="card"><h3>Concluded and previous meetings ('+past.length+')</h3>'+past.map(m=>'<details class="v420-calendar-history"><summary><span style="color:#a72020">'+e(m.v3_series||'General Level 10')+'</span> · '+e(m.title)+' · '+e(v3DateLabel(m.planned_at))+' '+tag(m.status,m.status==='closed'?'good':'warn')+'</summary><div class="toolbar">'+btn(m.status==='closed'?'View history':'Open record','v3-open-meeting','outline small',v3Attr('id',m.id))+btn('Attendance','v3-open-attendance','outline small',v3Attr('id',m.id))+btn('Preparation sheet','v310-open','outline small',v3Attr('id',m.id))+v311Actions(m)+'</div></details>').join('')+'</section>';
+};
+const v420LiveScopedMeetingBefore=v410ScopedMeetingsPage;v410ScopedMeetingsPage=function(){const h=v420LiveScopedMeetingBefore(),m=v410ScopeDetail;if(demo||!m)return h;return h+(v420LiveMeetFuture(m)?'<section class="card"><h3>Meeting settings</h3><div class="toolbar">'+(v420LiveMeetRight(m,'meeting_edit')?v420LiveMeetButton('Edit meeting series','series',m.id):'')+(v420LiveMeetRight(m,'attendance_window')?v420LiveMeetButton('Set attendance window','window',m.id):'')+'</div><p>'+e(v420WindowText(m))+'</p></section>':'')};
+document.addEventListener('click',async ev=>{const b=ev.target.closest?.('[data-action^="v420-live-meet-"]');if(demo||!b)return;ev.preventDefault();ev.stopImmediatePropagation();try{const id=b.dataset.id,m=v410ScopeDetail?.id===id?v410ScopeDetail:data.meetings.find(m=>m.id===id);if(!m)throw Error('Meeting unavailable');const a=b.dataset.action.slice('v420-live-meet-'.length);if(a==='window')return v420LiveAttendanceDialog(m);if(a==='series')return v420LiveSeriesDialog(m);if(a==='edit')return v420LiveMeetDetails(m)}catch(err){toast(err.message||String(err))}},true);
