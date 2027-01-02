@@ -58,8 +58,14 @@ Received: 02 January 2027 (IST). Active entries below are **Pending approval**. 
 - Employee workspace can include reporting manager, Weekly Action Sheet and applicable performance/attendance history. Apply server-side authorization, not just menu visibility.
 - Meeting editing may include series, departments, facilitator, agenda, duration and per-meeting reminders as permitted; concluded meetings remain historical unless reopened by an authorized person.
 
+## 02 January 2027 — V4.2.0 testing resumed
+
+Vinod approved resuming the new-version work. The seven active Week 1 suggestions (W01-01 and W01-03 through W01-08) are included in the isolated offline review build. W01-02 remains superseded. Browser testing verified the new employee workspace diary entry, Weekly Action Sheet preview, meeting edit and attendance-window settings, combined attendance filtering, member KPI creation and quarterly carry-forward. Automated mock tests also verified departmental facilitator restrictions, historical score preservation and duplicate rejection.
+
+**Release status:** Offline UI/functional review only. Real Supabase integration, server-side authorization, database migration/rehearsal, notification regressions and backup/recovery verification remain release gates. Production remains on V4.1.0; no live migration or production deployment has been performed. The V4.2.0 testing branch contains the offline review build in `v420-testing/index.html`. Do not deploy this offline file as the company app.
+
 ## Future weeks
 
 Append each week with its date range, received dates and unique IDs. Keep all statuses pending unless Vinod explicitly approves them. Record approval date, testing outcomes, release version and release date when applicable.
 
-No implementation or production change has been authorized by this register.
+Release requires completion of the above gates and Vinod's explicit production deployment approval. The register itself does not authorize live changes.
